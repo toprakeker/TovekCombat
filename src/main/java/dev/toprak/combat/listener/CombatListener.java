@@ -1,5 +1,9 @@
 package dev.toprak.combat.listener;
 
+import org.bukkit.Bukkit;
+
+import dev.toprak.combat.util.CommandUtil;
+
 import dev.toprak.combat.CombatPlugin;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.entity.AreaEffectCloud;
@@ -111,26 +115,19 @@ public class CombatListener implements Listener {
         Player player = event.getPlayer();
         if (!plugin.getCombatManager().isInCombat(player) || player.hasPermission("combat.bypass")) return;
 
-        // Split on whitespace to get the root command e.g. "/spawn player" -> "/spawn"
-        String fullCmd = event.getMessage().toLowerCase(Locale.ROOT).trim();
-        String[] parts = fullCmd.split("\\s+");
-        if (parts.length == 0) return;
-
-        String commandRoot = parts[0];
-
-        List<String> allowedCommands = plugin.getConfig().getStringList("allowed-commands");
-        for (String allowed : allowedCommands) {
-            String allowedLower = allowed.toLowerCase(Locale.ROOT).trim();
-            // Prefix the config value with a slash if the operator forgot it
-            if (!allowedLower.startsWith("/")) allowedLower = "/" + allowedLower;
-
-            if (commandRoot.equals(allowedLower)) return;
+        String label = CommandUtil.commandLabel(event.getMessage());
+        org.bukkit.command.Command resolved = label.isEmpty() ? null : Bukkit.getCommandMap().getCommand(label);
+        if (!CommandUtil.isBlocked(plugin.getBlockedCommands(), label,
+                resolved == null ? null : resolved.getName(),
+                resolved == null ? null : resolved.getAliases())) {
+            return;
         }
 
         event.setCancelled(true);
         String msg = plugin.getConfig().getString("messages.command-blocked", "");
         if (!msg.isBlank()) {
-            player.sendMessage(mm.deserialize(msg));
+            long seconds = (long) Math.ceil(plugin.getCombatManager().getRemainingSeconds(player));
+            player.sendMessage(mm.deserialize(msg.replace("%time%", String.valueOf(seconds))));
         }
     }
 
